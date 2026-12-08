@@ -987,7 +987,9 @@ async function ensureG4SLogoInDrive(): Promise<string | null> {
     }
 
     if (!fileId) {
-      const localRes = await fetch('/assets/aistudio/G4S_One-Company_Logo_180x136_e4cbde37.png');
+      const localRes = await fetch(
+        `${import.meta.env.BASE_URL}assets/aistudio/G4S_One-Company_Logo_180x136_e4cbde37.png`
+      );
       if (!localRes.ok) return null;
       const blob = await localRes.blob();
       const file = new File([blob], 'G4S_One-Company_Logo_Header.png', { type: 'image/png' });

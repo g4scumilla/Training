@@ -685,7 +685,7 @@ export const ExportEmailModal: React.FC<ExportEmailModalProps> = ({
                         </p>
                       </div>
                       <img
-                        src="/assets/aistudio/G4S_One-Company_Logo_180x136_e4cbde37.png"
+                        src={`${import.meta.env.BASE_URL}assets/aistudio/G4S_One-Company_Logo_180x136_e4cbde37.png`}
                         alt="G4S Logo"
                         className="h-9 w-auto object-contain shrink-0"
                       />

@@ -10,7 +10,9 @@ import {
 
 async function loadG4SLogoBase64(): Promise<string | null> {
   try {
-    const res = await fetch('/assets/aistudio/G4S_One-Company_Logo_180x136_e4cbde37.png');
+    const res = await fetch(
+      `${import.meta.env.BASE_URL}assets/aistudio/G4S_One-Company_Logo_180x136_e4cbde37.png`
+    );
     if (!res.ok) return null;
     const blob = await res.blob();
     return await new Promise((resolve) => {

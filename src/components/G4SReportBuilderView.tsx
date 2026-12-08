@@ -564,7 +564,7 @@ export const G4SReportBuilderView: React.FC<G4SReportBuilderViewProps> = ({
                 </label>
               </div>
               <img
-                src="/assets/aistudio/G4S_One-Company_Logo_180x136_e4cbde37.png"
+                src={`${import.meta.env.BASE_URL}assets/aistudio/G4S_One-Company_Logo_180x136_e4cbde37.png`}
                 alt="G4S An Allied Universal Company Logo"
                 className="h-14 w-auto object-contain shrink-0"
               />
@@ -1041,7 +1041,7 @@ export const G4SReportBuilderView: React.FC<G4SReportBuilderViewProps> = ({
                   </p>
                 </div>
                 <img
-                  src="/assets/aistudio/G4S_One-Company_Logo_180x136_e4cbde37.png"
+                  src={`${import.meta.env.BASE_URL}assets/aistudio/G4S_One-Company_Logo_180x136_e4cbde37.png`}
                   alt="G4S Logo"
                   className="h-10 w-auto object-contain shrink-0"
                 />
