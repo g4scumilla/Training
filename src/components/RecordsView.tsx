@@ -1,19 +1,33 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
+  ArrowRight,
+  Building2,
+  Camera,
   Check,
+  ClipboardCheck,
   ClipboardPaste,
   Copy,
   ExternalLink,
+  FileCheck2,
+  FileSpreadsheet,
+  FolderArchive,
   Image as ImageIcon,
   Loader2,
   Mail,
+  MapPin,
   Pencil,
   Plus,
   Search,
+  Shield,
+  ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
+  Users,
   X,
 } from 'lucide-react';
+import { DEFAULT_DRIVE_FOLDER_ID } from '../data/trainingRoster';
 import { getAccessToken } from '../services/auth';
 import {
   buildRowFromForm,
@@ -31,6 +45,9 @@ import {
 } from '../types/training';
 import { DriveImage } from './DriveImage';
 import { ExportEmailModal } from './ExportEmailModal';
+import { G4SLogo } from './G4SLogo';
+
+type AppSection = 'records' | 'g4s_report' | 'directory' | 'pictures' | 'scripts';
 
 interface RecordsViewProps {
   config: WorkspaceConfig | null;
@@ -51,6 +68,7 @@ interface RecordsViewProps {
   onLocalBulkImportRecords: (rows: string[][], replaceWithHeaders: boolean) => void;
   onLocalUpdateRecord: (rowZeroIndex: number, updatedRow: string[]) => void;
   onLocalDeleteRecord: (rowZeroIndex: number) => void;
+  onNavigateSection?: (section: AppSection) => void;
 }
 
 function getExpiryState(expiryDate: string): 'overdue' | 'due_soon' | 'valid' | 'none' {
@@ -84,6 +102,7 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
   onLocalBulkImportRecords,
   onLocalUpdateRecord,
   onLocalDeleteRecord,
+  onNavigateSection,
 }) => {
   const [search, setSearch] = useState('');
   const [filterMode, setFilterMode] = useState<'all' | 'completed' | 'pending' | 'alerts'>('all');
@@ -137,6 +156,9 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
 
   const stats = useMemo(() => {
     const linkedPhotos = records.filter((r) => Boolean(r.photoUrl || r.photoFileId)).length;
+    const completedCount = records.filter((r) =>
+      r.status.toLowerCase().includes('complete')
+    ).length;
     const alerts = records.filter((r) => {
       const s = getExpiryState(r.expiryDate);
       return s === 'overdue' || s === 'due_soon';
@@ -144,11 +166,52 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
     const uniqueGuards = new Set(records.map((r) => r.guard.toLowerCase()).filter(Boolean)).size;
     return {
       total: records.length,
+      completedCount,
       linkedPhotos,
       alerts,
       uniqueGuards,
     };
   }, [records]);
+
+  const rosterOverview = useMemo(() => {
+    const designationCounts = new Map<string, number>();
+    const zoneCounts = new Map<string, number>();
+    const siteCounts = new Map<string, number>();
+
+    for (const g of guardProfiles) {
+      const desig = (g.designation || 'Security Personnel').trim();
+      designationCounts.set(desig, (designationCounts.get(desig) || 0) + 1);
+
+      const zonePart = (g.contact || '').split('·')[0].trim();
+      if (zonePart) {
+        zoneCounts.set(zonePart, (zoneCounts.get(zonePart) || 0) + 1);
+      }
+
+      const site = (g.client || '').trim();
+      if (site) {
+        siteCounts.set(site, (siteCounts.get(site) || 0) + 1);
+      }
+    }
+
+    const designations = Array.from(designationCounts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5);
+    const zones = Array.from(zoneCounts.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+    const topSites = Array.from(siteCounts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6);
+
+    return {
+      designations,
+      zones,
+      topSites,
+      maxDesignation: designations[0]?.[1] || 1,
+    };
+  }, [guardProfiles]);
+
+  const driveFolderUrl = `https://drive.google.com/drive/folders/${
+    config?.driveFolderId || DEFAULT_DRIVE_FOLDER_ID
+  }`;
 
   const filteredRecords = useMemo(() => {
     const q = search.toLowerCase().trim();
@@ -409,47 +472,308 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Summary Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 border border-slate-200 bg-white rounded-lg divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
-        <div className="p-4">
-          <p className="text-xs text-slate-500">Logged Sessions</p>
-          <p className="mt-1 text-2xl font-semibold text-slate-900 tabular-nums">
+      {/* G4S Brand & Operations Banner */}
+      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <div className="h-1 w-full bg-gradient-to-r from-red-700 via-red-600 to-slate-900" />
+        <div className="flex flex-col gap-5 p-5 sm:p-6 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center min-w-0">
+            <div className="flex h-16 w-22 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white p-2">
+              <G4SLogo className="h-full w-full" />
+            </div>
+            <div className="min-w-0 space-y-1.5">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-red-700">
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                <span>G4S Secure Solutions Bangladesh · Comilla Branch</span>
+              </div>
+              <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-900 text-balance">
+                Security Personnel Training &amp; Compliance Hub
+              </h2>
+              <p className="max-w-2xl text-xs sm:text-sm leading-relaxed text-slate-600">
+                Two-way training ledger synced with Google Sheets, Drive photo &amp; PDF archive, and instant G4S session reporting.
+              </p>
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pt-0.5 text-xs text-slate-500 tabular-nums">
+                <span>
+                  {rosterOverview.zones.length > 0
+                    ? `Zones: ${rosterOverview.zones.map(([z]) => z).join(', ')}`
+                    : 'Comilla Patrol Zones'}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {guardsCount} Personnel across {clientsCount} Posts
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className={isGoogleConnected ? 'text-emerald-700 font-medium' : 'text-slate-600 font-medium'}>
+                  {isGoogleConnected && config
+                    ? `Connected: ${config.spreadsheetTitle}`
+                    : 'Local Workspace Active (Ready to Sync)'}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 shrink-0 sm:min-w-[290px]">
+            <button
+              type="button"
+              onClick={onOpenLogModal}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-red-700 px-3.5 py-2.5 text-xs font-medium text-white hover:bg-red-800 whitespace-nowrap"
+            >
+              <Plus className="h-3.5 w-3.5 shrink-0" />
+              Log Training
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigateSection?.('g4s_report')}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-medium text-slate-800 hover:border-slate-400 hover:bg-slate-50 whitespace-nowrap"
+            >
+              <FileCheck2 className="h-3.5 w-3.5 text-red-700 shrink-0" />
+              G4S Report
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigateSection?.('directory')}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-medium text-slate-800 hover:border-slate-400 hover:bg-slate-50 whitespace-nowrap tabular-nums"
+            >
+              <Users className="h-3.5 w-3.5 text-slate-600 shrink-0" />
+              Roster ({guardsCount})
+            </button>
+            <a
+              href={driveFolderUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-medium text-slate-800 hover:border-slate-400 hover:bg-slate-50 whitespace-nowrap"
+            >
+              <FolderArchive className="h-3.5 w-3.5 text-slate-600 shrink-0" />
+              Drive Folder
+              <ExternalLink className="h-3 w-3 text-slate-400 shrink-0" />
+            </a>
+          </div>
+        </div>
+      </section>
+
+      {/* Bordered KPI Strip */}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:border-slate-300">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-medium text-slate-500">Logged Sessions</p>
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700">
+              <ClipboardCheck className="h-4 w-4" />
+            </span>
+          </div>
+          <p className="mt-2.5 font-display text-2xl font-bold text-slate-900 tabular-nums">
             {stats.total}
           </p>
           <p className="mt-1 text-xs text-slate-500 tabular-nums">
-            {stats.uniqueGuards} guards with records
+            {stats.uniqueGuards} guards trained · {stats.completedCount} completed
           </p>
         </div>
-        <div className="p-4">
-          <p className="text-xs text-slate-500">Master Directory</p>
-          <p className="mt-1 text-2xl font-semibold text-slate-900 tabular-nums">
+
+        <div className="rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:border-slate-300">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-medium text-slate-500">Master Directory</p>
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-red-700">
+              <Users className="h-4 w-4" />
+            </span>
+          </div>
+          <p className="mt-2.5 font-display text-2xl font-bold text-slate-900 tabular-nums">
             {guardsCount} Guards
           </p>
           <p className="mt-1 text-xs text-slate-500 tabular-nums">
-            {clientsCount} clients · {trainersCount} trainers · {topicsCount} topics
+            {clientsCount} posts · {trainersCount} trainers · {topicsCount} topics
           </p>
         </div>
-        <div className="p-4">
-          <p className="text-xs text-slate-500">Photo Verification</p>
-          <p className="mt-1 text-2xl font-semibold text-slate-900 tabular-nums">
+
+        <div className="rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:border-slate-300">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-medium text-slate-500">Photo &amp; PDF Archive</p>
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700">
+              <Camera className="h-4 w-4" />
+            </span>
+          </div>
+          <p className="mt-2.5 font-display text-2xl font-bold text-slate-900 tabular-nums">
             {stats.linkedPhotos}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Records linked to Drive pictures
+            Evidence linked to Drive folder
           </p>
         </div>
-        <div className="p-4">
-          <p className="text-xs text-slate-500">Renewal Alerts</p>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:border-slate-300">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-medium text-slate-500">Renewal Alerts</p>
+            <span
+              className={`flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 ${
+                stats.alerts > 0 ? 'text-amber-700' : 'text-emerald-700'
+              }`}
+            >
+              {stats.alerts > 0 ? (
+                <AlertTriangle className="h-4 w-4" />
+              ) : (
+                <ShieldCheck className="h-4 w-4" />
+              )}
+            </span>
+          </div>
           <p
-            className={`mt-1 text-2xl font-semibold tabular-nums ${
+            className={`mt-2.5 font-display text-2xl font-bold tabular-nums ${
               stats.alerts > 0 ? 'text-amber-700' : 'text-slate-900'
             }`}
           >
             {stats.alerts}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Expiring in 30 days or overdue
+            {stats.alerts > 0 ? 'Expiring within 30 days or overdue' : 'All logged certifications current'}
           </p>
+        </div>
+      </div>
+
+      {/* Live Branch Intelligence & Workflow Overview */}
+      <div className="grid gap-5 lg:grid-cols-12">
+        {/* Designation & Zone Breakdown */}
+        <div className="lg:col-span-5 flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5">
+          <div>
+            <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <Shield className="h-4 w-4 text-red-700 shrink-0" />
+                <h3 className="text-sm font-semibold text-slate-900">
+                  Personnel by Designation
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigateSection?.('directory')}
+                className="inline-flex items-center gap-1 text-xs font-medium text-red-700 hover:underline whitespace-nowrap"
+              >
+                Full Roster
+                <ArrowRight className="h-3 w-3" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3">
+              {rosterOverview.designations.map(([role, count], idx) => {
+                const widthPct = Math.max(8, Math.round((count / rosterOverview.maxDesignation) * 100));
+                return (
+                  <div key={role} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-slate-800 truncate">{role}</span>
+                      <span className="font-mono text-slate-600 tabular-nums">{count}</span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div
+                        className={`h-full rounded-full ${
+                          idx === 0 ? 'bg-slate-900' : 'bg-red-700'
+                        }`}
+                        style={{ width: `${widthPct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {rosterOverview.zones.length > 0 && (
+            <div className="mt-5 grid grid-cols-3 divide-x divide-slate-200 border-t border-slate-100 pt-3.5">
+              {rosterOverview.zones.slice(0, 3).map(([zoneName, count]) => (
+                <div key={zoneName} className="px-2 first:pl-0 last:pr-0">
+                  <p className="text-[11px] text-slate-500 truncate">{zoneName}</p>
+                  <p className="mt-0.5 font-mono text-sm font-semibold text-slate-900 tabular-nums">
+                    {count} guards
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Top Deployed Client Posts & Quick Workflow */}
+        <div className="lg:col-span-7 flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5">
+          <div>
+            <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <Building2 className="h-4 w-4 text-slate-700 shrink-0" />
+                <h3 className="text-sm font-semibold text-slate-900">
+                  Top Deployed Client Posts
+                </h3>
+              </div>
+              <span className="text-xs text-slate-500 tabular-nums">
+                {clientsCount} active sites · Comilla Branch
+              </span>
+            </div>
+
+            <div className="mt-3.5 grid gap-x-6 gap-y-2 sm:grid-cols-2">
+              {rosterOverview.topSites.map(([siteName, count]) => (
+                <div
+                  key={siteName}
+                  className="flex items-center justify-between gap-2 border-b border-slate-100 py-2 text-xs"
+                >
+                  <span className="flex items-center gap-2 min-w-0 text-slate-700">
+                    <MapPin className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                    <span className="truncate font-medium" title={siteName}>
+                      {siteName}
+                    </span>
+                  </span>
+                  <span className="font-mono text-slate-600 tabular-nums shrink-0">
+                    {count}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-5 grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-3">
+            <button
+              type="button"
+              onClick={onOpenLogModal}
+              className="group flex items-start gap-2.5 text-left transition-colors hover:text-red-700"
+            >
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-slate-700 group-hover:border-red-200 group-hover:bg-red-50 group-hover:text-red-700">
+                <Camera className="h-3.5 w-3.5" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-xs font-semibold text-slate-900 group-hover:text-red-700">
+                  01. Capture &amp; Log
+                </span>
+                <span className="block text-[11px] text-slate-500">
+                  Search Clock ID &amp; attach photo
+                </span>
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={isGoogleConnected ? () => void onRefresh() : onConnectGoogle}
+              className="group flex items-start gap-2.5 text-left transition-colors hover:text-red-700"
+            >
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-slate-700 group-hover:border-red-200 group-hover:bg-red-50 group-hover:text-red-700">
+                <FileSpreadsheet className="h-3.5 w-3.5" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-xs font-semibold text-slate-900 group-hover:text-red-700">
+                  02. Two-Way Sync
+                </span>
+                <span className="block text-[11px] text-slate-500">
+                  {isGoogleConnected ? 'Refresh live Sheet rows' : 'Connect Google Sheet anytime'}
+                </span>
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigateSection?.('g4s_report')}
+              className="group flex items-start gap-2.5 text-left transition-colors hover:text-red-700"
+            >
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-slate-700 group-hover:border-red-200 group-hover:bg-red-50 group-hover:text-red-700">
+                <Mail className="h-3.5 w-3.5" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-xs font-semibold text-slate-900 group-hover:text-red-700">
+                  03. G4S Doc &amp; Mail
+                </span>
+                <span className="block text-[11px] text-slate-500">
+                  Export PDF/Doc &amp; email report
+                </span>
+              </span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -462,12 +786,12 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search guard, client, trainer, topic, or ID..."
-              className="w-full rounded-md border border-slate-300 bg-white py-2 pl-9 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-700 focus:outline-none"
+              placeholder="Search guard, clock, client, trainer, or topic..."
+              className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
             />
           </div>
 
-          <div className="flex items-center gap-1 rounded-md border border-slate-200 bg-slate-100 p-1">
+          <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-1">
             {(
               [
                 { id: 'all', label: 'All' },
@@ -480,9 +804,9 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setFilterMode(tab.id)}
-                className={`rounded px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                className={`rounded-md px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   filterMode === tab.id
-                    ? 'bg-white text-slate-900 shadow-sm'
+                    ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -497,9 +821,9 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
             type="button"
             onClick={() => setExportModalOpen(true)}
             disabled={filteredRecords.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0 tabular-nums"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0 tabular-nums"
           >
-            <Mail className="h-3.5 w-3.5 text-blue-700" />
+            <Mail className="h-3.5 w-3.5 text-red-700" />
             Send Report ({filteredRecords.length})
           </button>
 
@@ -507,12 +831,12 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
             type="button"
             onClick={handleGenerateComplianceBrief}
             disabled={loadingBrief || records.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0"
           >
             {loadingBrief ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-700" />
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-red-700" />
             ) : (
-              <Sparkles className="h-3.5 w-3.5 text-blue-700" />
+              <Sparkles className="h-3.5 w-3.5 text-red-700" />
             )}
             AI Brief
           </button>
@@ -520,7 +844,7 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
           <button
             type="button"
             onClick={onOpenLogModal}
-            className="inline-flex items-center gap-1.5 rounded-md bg-blue-700 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-800 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-red-700 px-3.5 py-2 text-xs font-medium text-white hover:bg-red-800 whitespace-nowrap shrink-0"
           >
             <Plus className="h-3.5 w-3.5" />
             Log Training
@@ -529,7 +853,14 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
       </div>
 
       {/* Multi-Field Filters */}
-      <div className="rounded-lg border border-slate-200 bg-white p-3.5">
+      <div className="rounded-xl border border-slate-200 bg-white p-3.5">
+        <div className="mb-2.5 flex items-center justify-between text-[11px] font-medium text-slate-500">
+          <span className="inline-flex items-center gap-1.5">
+            <SlidersHorizontal className="h-3.5 w-3.5 text-slate-400" />
+            Filter Training Records
+          </span>
+          <span className="tabular-nums">{filteredRecords.length} matching records</span>
+        </div>
         <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-6">
           <select
             value={clientFilter}
@@ -609,7 +940,7 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
               <button
                 type="button"
                 onClick={clearAllFilters}
-                className="text-xs font-medium text-blue-700 hover:underline whitespace-nowrap shrink-0"
+                className="text-xs font-medium text-red-700 hover:underline whitespace-nowrap shrink-0"
               >
                 Reset
               </button>
@@ -684,12 +1015,13 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
       )}
 
       {/* Records Table */}
-      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-2.5 text-xs text-slate-500">
-          <span>
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/60 px-4 py-3 text-xs text-slate-500">
+          <span className="inline-flex items-center gap-2">
+            <FileSpreadsheet className="h-3.5 w-3.5 text-slate-400" />
             {isGoogleConnected && config ? (
               <>
-                Tab:{' '}
+                Google Sheet Tab:{' '}
                 <strong className="font-medium text-slate-800">{config.tabMapping.records}</strong>
               </>
             ) : (
@@ -703,7 +1035,7 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
               href={`https://docs.google.com/spreadsheets/d/${config.spreadsheetId}`}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:underline"
+              className="inline-flex items-center gap-1 text-xs font-medium text-red-700 hover:underline"
             >
               Open in Google Sheets
               <ExternalLink className="h-3 w-3" />
@@ -715,13 +1047,13 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
                 onClick={() => setShowPastePanel((prev) => !prev)}
                 className="inline-flex items-center gap-1 text-xs font-medium text-slate-700 hover:text-slate-900"
               >
-                <ClipboardPaste className="h-3.5 w-3.5 text-blue-700" />
+                <ClipboardPaste className="h-3.5 w-3.5 text-red-700" />
                 Paste from Sheet
               </button>
               <button
                 type="button"
                 onClick={onConnectGoogle}
-                className="text-xs font-medium text-blue-700 hover:underline"
+                className="text-xs font-medium text-red-700 hover:underline"
               >
                 Connect Google Sheet later
               </button>
@@ -759,7 +1091,7 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
                   type="checkbox"
                   checked={firstRowHeaders}
                   onChange={(e) => setFirstRowHeaders(e.target.checked)}
-                  className="rounded border-slate-300 text-blue-700"
+                  className="rounded border-slate-300 text-red-700"
                 />
                 <span>First row contains headers (replaces current rows)</span>
               </label>
@@ -770,7 +1102,7 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
                 <button
                   type="submit"
                   disabled={parsedPasteRows.length === 0}
-                  className="rounded-md bg-blue-700 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-blue-800 disabled:bg-blue-300"
+                  className="rounded-md bg-red-700 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-red-800 disabled:bg-red-300"
                 >
                   Import Rows
                 </button>
@@ -791,23 +1123,36 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
             ))}
           </div>
         ) : filteredRecords.length === 0 ? (
-          <div className="px-6 py-12 text-center">
-            <p className="text-sm font-medium text-slate-900">
+          <div className="px-6 py-10 text-center">
+            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-500">
+              <ClipboardCheck className="h-5 w-5" />
+            </div>
+            <p className="mt-3 text-sm font-semibold text-slate-900">
               {records.length === 0
-                ? 'No training records logged yet.'
-                : 'No records match your current filter.'}
+                ? 'No training sessions logged yet'
+                : 'No records match your current filter'}
             </p>
-            <p className="mt-1 text-xs text-slate-500">
-              Log a training session, build a G4S Session Report, or paste rows from your Google Sheet.
+            <p className="mx-auto mt-1 max-w-md text-xs text-slate-500">
+              Log a training session for your 270 Comilla Branch personnel, create a G4S Session Report, or paste rows from Google Sheets.
             </p>
-            <button
-              type="button"
-              onClick={onOpenLogModal}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-md bg-blue-700 px-4 py-2 text-xs font-medium text-white hover:bg-blue-800"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Log First Training Record
-            </button>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={onOpenLogModal}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-red-700 px-4 py-2 text-xs font-medium text-white hover:bg-red-800"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Log First Training Record
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateSection?.('g4s_report')}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50"
+              >
+                <FileCheck2 className="h-3.5 w-3.5 text-red-700" />
+                Build G4S Session Report
+              </button>
+            </div>
           </div>
         ) : (
           <div className="overflow-x-auto">

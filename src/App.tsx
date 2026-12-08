@@ -2,8 +2,12 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
   ClipboardList,
+  Database,
+  ExternalLink,
   FileCheck2,
+  FolderArchive,
   FolderOpen,
+  HardDrive,
   LogIn,
   LogOut,
   Menu,
@@ -14,10 +18,12 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { DEFAULT_DRIVE_FOLDER_ID } from './data/trainingRoster';
 import { AppsScriptView } from './components/AppsScriptView';
 import { ConfirmModal } from './components/ConfirmModal';
 import { DirectoryView } from './components/DirectoryView';
 import { DriveGalleryView } from './components/DriveGalleryView';
+import { G4SLogo } from './components/G4SLogo';
 import { G4SReportBuilderView } from './components/G4SReportBuilderView';
 import { LogTrainingModal } from './components/LogTrainingModal';
 import { RecordsView } from './components/RecordsView';
@@ -384,17 +390,45 @@ export default function App() {
     };
   }, [isGoogleConnected, config, recordsTable, guardsTable, clientsTable, trainersTable, topicsTable, localData]);
 
-  const navItems: { id: ActiveSection; label: string; icon: React.ReactNode }[] = [
-    { id: 'records', label: 'Training Records', icon: <ClipboardList className="h-4 w-4" /> },
-    { id: 'g4s_report', label: 'G4S Session Report', icon: <FileCheck2 className="h-4 w-4" /> },
-    { id: 'directory', label: 'Guards & Lists', icon: <Users className="h-4 w-4" /> },
+  const navItems: {
+    id: ActiveSection;
+    label: string;
+    icon: React.ReactNode;
+    count?: number;
+  }[] = [
+    {
+      id: 'records',
+      label: 'Training Records',
+      icon: <ClipboardList className="h-4 w-4 shrink-0" />,
+      count: normalizedRecords.length,
+    },
+    {
+      id: 'g4s_report',
+      label: 'G4S Session Report',
+      icon: <FileCheck2 className="h-4 w-4 shrink-0" />,
+    },
+    {
+      id: 'directory',
+      label: 'Guards & Lists',
+      icon: <Users className="h-4 w-4 shrink-0" />,
+      count: directoryEntries.guards.length,
+    },
     {
       id: 'pictures',
       label: isGoogleConnected ? 'Drive Pictures' : 'Training Pictures',
-      icon: <FolderOpen className="h-4 w-4" />,
+      icon: <FolderOpen className="h-4 w-4 shrink-0" />,
+      count: activeDriveImages.length,
     },
-    { id: 'scripts', label: 'Apps Script & AI', icon: <Terminal className="h-4 w-4" /> },
+    {
+      id: 'scripts',
+      label: 'Apps Script & AI',
+      icon: <Terminal className="h-4 w-4 shrink-0" />,
+    },
   ];
+
+  const activeDriveFolderUrl = `https://drive.google.com/drive/folders/${
+    config?.driveFolderId || DEFAULT_DRIVE_FOLDER_ID
+  }`;
 
   const sectionTitle =
     navItems.find((n) => n.id === activeSection)?.label || 'Training Records';
@@ -402,11 +436,21 @@ export default function App() {
   return (
     <div className="min-h-screen bg-slate-50 flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:border-r lg:border-slate-200 lg:bg-white">
-        <div className="border-b border-slate-200 px-5 py-4">
-          <span className="text-base font-semibold tracking-tight text-slate-900">
-            GuardTrack
-          </span>
+      <aside className="hidden lg:flex lg:w-68 lg:shrink-0 lg:flex-col lg:border-r lg:border-slate-200 lg:bg-white">
+        <div className="border-b border-slate-200 px-4 py-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-14 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white p-1.5">
+              <G4SLogo className="h-full w-full" />
+            </div>
+            <div className="min-w-0">
+              <span className="block truncate font-display text-sm font-bold tracking-tight text-slate-900">
+                G4S Training
+              </span>
+              <span className="block truncate text-[11px] text-slate-500">
+                Comilla Branch · GuardTrack
+              </span>
+            </div>
+          </div>
         </div>
 
         <nav className="flex-1 space-y-1 px-3 py-4">
@@ -417,67 +461,113 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveSection(item.id)}
-                className={`flex w-full items-center gap-3 rounded-md px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+                className={`flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
                   active
-                    ? 'bg-blue-50 text-blue-800'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    ? 'border-slate-900 bg-slate-900 text-white'
+                    : 'border-transparent text-slate-600 hover:border-slate-200 hover:bg-slate-50 hover:text-slate-900'
                 }`}
               >
-                {item.icon}
-                <span>{item.label}</span>
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <span className={active ? 'text-red-400' : 'text-slate-400'}>
+                    {item.icon}
+                  </span>
+                  <span className="truncate">{item.label}</span>
+                </span>
+                {typeof item.count === 'number' && (
+                  <span
+                    className={`font-mono text-[11px] tabular-nums ${
+                      active ? 'text-slate-300' : 'text-slate-400'
+                    }`}
+                  >
+                    {item.count}
+                  </span>
+                )}
               </button>
             );
           })}
         </nav>
 
-        <div className="border-t border-slate-200 p-4 space-y-3">
-          {isGoogleConnected && config ? (
-            <div className="space-y-1">
-              <p className="text-[11px] font-medium text-slate-400">Connected Sheet</p>
-              <p className="truncate text-xs font-medium text-slate-800" title={config.spreadsheetTitle}>
-                {config.spreadsheetTitle}
-              </p>
-              <button
-                type="button"
-                onClick={() => setSetupOpen(true)}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:underline"
-              >
-                <Settings2 className="h-3 w-3" />
-                Change sheet or tabs
-              </button>
-            </div>
-          ) : isGoogleAuthed ? (
-            <div className="space-y-1.5">
-              <p className="text-[11px] font-medium text-slate-400">Google Signed In</p>
-              <button
-                type="button"
-                onClick={() => setSetupOpen(true)}
-                className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:underline"
-              >
-                <Settings2 className="h-3.5 w-3.5" />
-                Select Google Spreadsheet
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              <div>
-                <p className="text-[11px] font-medium text-slate-500">Local Workspace (No Sign-In)</p>
-                <p className="text-[11px] text-slate-400">Saved in this browser</p>
+        <div className="border-t border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
+          <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2.5">
+            {isGoogleConnected && config ? (
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
+                  <Database className="h-3.5 w-3.5 shrink-0" />
+                  <span>Google Sheet Connected</span>
+                </div>
+                <p
+                  className="truncate text-xs font-semibold text-slate-900"
+                  title={config.spreadsheetTitle}
+                >
+                  {config.spreadsheetTitle}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setSetupOpen(true)}
+                  className="inline-flex items-center gap-1.5 text-[11px] font-medium text-red-700 hover:underline"
+                >
+                  <Settings2 className="h-3 w-3" />
+                  Change sheet or tabs
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={handleLogin}
-                disabled={isLoggingIn}
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50"
+            ) : isGoogleAuthed ? (
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-600">
+                  <Database className="h-3.5 w-3.5 text-red-700 shrink-0" />
+                  <span>Google Signed In</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSetupOpen(true)}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-red-700 hover:underline"
+                >
+                  <Settings2 className="h-3.5 w-3.5" />
+                  Select Google Spreadsheet
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <div className="flex items-start gap-2">
+                  <HardDrive className="mt-0.5 h-3.5 w-3.5 text-slate-500 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-slate-800">Local Workspace</p>
+                    <p className="text-[11px] text-slate-500">
+                      270 guards · 53 sites ready
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleLogin}
+                  disabled={isLoggingIn}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:border-slate-400 hover:bg-slate-50 whitespace-nowrap"
+                >
+                  <LogIn className="h-3.5 w-3.5 text-red-700" />
+                  {isLoggingIn ? 'Connecting...' : 'Connect Google'}
+                </button>
+              </div>
+            )}
+
+            <div className="border-t border-slate-100 pt-2">
+              <a
+                href={activeDriveFolderUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center justify-between gap-2 text-[11px] font-medium text-slate-600 hover:text-slate-900"
               >
-                <LogIn className="h-3.5 w-3.5 text-blue-700" />
-                {isLoggingIn ? 'Connecting...' : 'Connect Google'}
-              </button>
+                <span className="inline-flex items-center gap-1.5 truncate">
+                  <FolderArchive className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                  <span className="truncate">
+                    {config?.driveFolderName || 'Comilla Drive Archive'}
+                  </span>
+                </span>
+                <ExternalLink className="h-3 w-3 shrink-0 text-slate-400" />
+              </a>
             </div>
-          )}
+          </div>
 
           {isGoogleAuthed && (
-            <div className="flex items-center justify-between border-t border-slate-100 pt-3">
+            <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2">
               <div className="min-w-0">
                 <p className="truncate text-xs font-medium text-slate-900">
                   {user?.displayName || 'Workspace User'}
@@ -505,38 +595,69 @@ export default function App() {
             className="fixed inset-0 bg-slate-900/40"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <div className="relative z-10 flex w-64 flex-col bg-white border-r border-slate-200">
-            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-              <span className="text-base font-semibold text-slate-900">GuardTrack</span>
+          <div className="relative z-10 flex w-72 flex-col bg-white border-r border-slate-200">
+            <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3.5">
+              <div className="flex items-center gap-2.5">
+                <G4SLogo className="h-8 w-auto" />
+                <div>
+                  <span className="block text-sm font-bold text-slate-900">G4S Training</span>
+                  <span className="block text-[11px] text-slate-500">Comilla Branch</span>
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
-                className="rounded p-1 text-slate-500"
+                className="rounded-md border border-slate-200 p-1 text-slate-500 hover:bg-slate-50"
+                aria-label="Close navigation menu"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
             <nav className="flex-1 space-y-1 px-3 py-4">
-              {navItems.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    setActiveSection(item.id);
-                    setMobileMenuOpen(false);
-                  }}
-                  className={`flex w-full items-center gap-3 rounded-md px-3 py-2 text-xs font-medium ${
-                    activeSection === item.id
-                      ? 'bg-blue-50 text-blue-800'
-                      : 'text-slate-600 hover:bg-slate-100'
-                  }`}
-                >
-                  {item.icon}
-                  <span>{item.label}</span>
-                </button>
-              ))}
+              {navItems.map((item) => {
+                const active = activeSection === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveSection(item.id);
+                      setMobileMenuOpen(false);
+                    }}
+                    className={`flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-xs font-medium whitespace-nowrap ${
+                      active
+                        ? 'border-slate-900 bg-slate-900 text-white'
+                        : 'border-transparent text-slate-600 hover:border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <span className={active ? 'text-red-400' : 'text-slate-400'}>
+                        {item.icon}
+                      </span>
+                      <span>{item.label}</span>
+                    </span>
+                    {typeof item.count === 'number' && (
+                      <span className="font-mono text-[11px] tabular-nums opacity-75">
+                        {item.count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </nav>
-            <div className="border-t border-slate-200 p-4 space-y-2">
+            <div className="border-t border-slate-200 p-4 space-y-2.5">
+              <a
+                href={activeDriveFolderUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center justify-between rounded-md border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <FolderArchive className="h-3.5 w-3.5 text-slate-500" />
+                  Drive Folder
+                </span>
+                <ExternalLink className="h-3 w-3 text-slate-400" />
+              </a>
               {isGoogleAuthed ? (
                 <>
                   <button
@@ -545,7 +666,7 @@ export default function App() {
                       setMobileMenuOpen(false);
                       setSetupOpen(true);
                     }}
-                    className="flex w-full items-center gap-2 text-xs font-medium text-blue-700"
+                    className="flex w-full items-center gap-2 rounded-md border border-slate-200 px-3 py-2 text-xs font-medium text-red-700"
                   >
                     <Settings2 className="h-3.5 w-3.5" />
                     Sheet & Drive Setup
@@ -553,7 +674,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handleLogout}
-                    className="flex w-full items-center gap-2 text-xs text-slate-600"
+                    className="flex w-full items-center gap-2 px-3 py-1.5 text-xs text-slate-600"
                   >
                     <LogOut className="h-3.5 w-3.5" />
                     Sign out
@@ -566,9 +687,9 @@ export default function App() {
                     setMobileMenuOpen(false);
                     handleLogin();
                   }}
-                  className="flex w-full items-center gap-2 text-xs font-medium text-blue-700"
+                  className="flex w-full items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800"
                 >
-                  <LogIn className="h-3.5 w-3.5" />
+                  <LogIn className="h-3.5 w-3.5 text-red-700" />
                   Connect Google
                 </button>
               )}
@@ -579,19 +700,22 @@ export default function App() {
 
       {/* Main Content */}
       <div className="flex flex-1 flex-col min-w-0">
-        <header className="sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-6 py-3.5">
+        <header className="sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-5 py-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="rounded-md p-1.5 text-slate-600 hover:bg-slate-100 lg:hidden"
+              className="rounded-md border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50 lg:hidden"
               aria-label="Open navigation menu"
             >
               <Menu className="h-5 w-5" />
             </button>
+            <div className="lg:hidden shrink-0">
+              <G4SLogo className="h-7 w-auto" />
+            </div>
             <div className="flex items-center gap-2 text-sm min-w-0">
               <span className="hidden sm:inline text-slate-400 truncate">
-                {isGoogleConnected && config ? config.spreadsheetTitle : 'Local Workspace'}
+                {isGoogleConnected && config ? config.spreadsheetTitle : 'G4S Comilla Branch'}
               </span>
               <span className="hidden sm:inline text-slate-300">/</span>
               <h1 className="font-semibold text-slate-900 truncate">{sectionTitle}</h1>
@@ -625,7 +749,7 @@ export default function App() {
                 disabled={isLoggingIn}
                 className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
               >
-                <LogIn className="h-3.5 w-3.5 text-blue-700" />
+                <LogIn className="h-3.5 w-3.5 text-red-700" />
                 {isLoggingIn ? 'Connecting...' : 'Connect Google'}
               </button>
             )}
@@ -635,7 +759,7 @@ export default function App() {
                 setInitialPhotoForLog(null);
                 setLogModalOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 rounded-md bg-blue-700 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-blue-800 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-md bg-red-700 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-red-800 whitespace-nowrap shrink-0"
             >
               <Plus className="h-3.5 w-3.5" />
               Log Training
@@ -697,6 +821,7 @@ export default function App() {
                 handleLocalUpdateRow('records', idx, updatedRow)
               }
               onLocalDeleteRecord={(idx) => handleLocalDeleteRow('records', idx)}
+              onNavigateSection={setActiveSection}
             />
           )}
 
