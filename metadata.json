@@ -1,0 +1,6 @@
+{
+  "name": "GuardTrack Training Automation",
+  "description": "Automate security guard training records across Google Sheets, Google Drive photos, Google Apps Script, and Gemini AI.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
